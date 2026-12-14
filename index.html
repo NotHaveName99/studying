@@ -1,0 +1,2757 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>المختبر التفاعلي 3D والسبورة الذكية — رياضيات الحادي عشر</title>
+
+  <!-- خط عربي حديث من Google Fonts مع بديل آمن -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Three.js r128 & OrbitControls (Classic Scripts للعمل المباشر بدون أخطاء CORS على file://) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    :root {
+      --bg-dark: #0a101f;
+      --bg-panel: #0f172a;
+      --bg-card: #1e293b;
+      --bg-card-hover: #26354d;
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-strong: #0284c7;
+      --success: #10b981;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --wb-paper: #fbfaf6;
+      --wb-ink: #1e293b;
+      --wb-muted: #475569;
+      --wb-card: #f5f1e6;
+      --wb-border: #d6cbb5;
+      --wb-yellow: #fde047;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif;
+      background: var(--bg-dark);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* التخطيط الرئيسي: 76% لمنفذ العرض ثلاثي الأبعاد و 24% للوحة الدراسة */
+    .app-layout {
+      display: flex;
+      flex-direction: row-reverse; /* في RTL: اللوحة على اليمين ومنفذ العرض على اليسار */
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* منفذ العرض ثلاثي الأبعاد (>= 75% من الشاشة) */
+    .viewport-wrapper {
+      position: relative;
+      flex: 1 1 76%;
+      min-width: 75%;
+      height: 100%;
+      background: radial-gradient(circle at 50% 42%, #172542 0%, #0b1120 72%, #050914 100%);
+      overflow: hidden;
+    }
+
+    #three-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+      cursor: grab;
+    }
+
+    #three-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* الشريط العلوي العائم */
+    .hud-bar {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .hud-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 6px 10px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+      pointer-events: auto;
+    }
+
+    /* أزرار الوحدات الثلاث */
+    .unit-tabs {
+      display: inline-flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .unit-btn {
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+      background: rgba(30, 41, 59, 0.72);
+      color: var(--text-secondary);
+      padding: 6px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .unit-btn:hover:not(.active) {
+      background: var(--bg-card-hover);
+      color: #ffffff;
+    }
+
+    .unit-btn.active {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #ffffff;
+      border-color: rgba(125, 211, 252, 0.45);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.38);
+    }
+
+    /* تبديل وضع الاستكشاف والاختبار */
+    .mode-switch {
+      display: inline-flex;
+      background: rgba(30, 41, 59, 0.92);
+      border-radius: 10px;
+      padding: 3px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .mode-btn {
+      font-family: inherit;
+      font-size: 0.79rem;
+      font-weight: 700;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 5px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .mode-btn.active {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(16, 185, 129, 0.35);
+    }
+
+    .hud-btn {
+      font-family: inherit;
+      font-size: 0.79rem;
+      font-weight: 700;
+      background: rgba(30, 41, 59, 0.85);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      padding: 6px 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.2s ease;
+    }
+
+    .hud-btn:hover {
+      background: var(--bg-card-hover);
+      color: #ffffff;
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    /* مفتاح فتح السبورة عند النقر */
+    .auto-wb-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
+      padding: 0 4px;
+    }
+
+    .auto-wb-toggle input {
+      accent-color: #38bdf8;
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    /* تلميح التحكم السفلي */
+    .controls-hint {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    /* التلميح العائم عند التمرير بالماوس */
+    .hover-tooltip {
+      position: fixed;
+      top: 0;
+      left: 0;
+      transform: translate(-9999px, -9999px);
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #f8fafc;
+      padding: 6px 12px;
+      border-radius: 9px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      pointer-events: none;
+      z-index: 60;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      opacity: 0;
+      transition: opacity 0.14s ease;
+    }
+
+    .hover-tooltip.visible {
+      opacity: 1;
+    }
+
+    .tooltip-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* اللوحة الجانبية للدراسة (<= 25% من الشاشة) */
+    .side-panel {
+      width: 24%;
+      min-width: 300px;
+      max-width: 360px;
+      height: 100%;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      z-index: 25;
+      box-shadow: -8px 0 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .panel-header {
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(15, 23, 42, 0.98);
+    }
+
+    .panel-subtitle {
+      font-size: 0.75rem;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .panel-heading {
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .panel-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel-content::-webkit-scrollbar {
+      width: 6px;
+    }
+    .panel-content::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .panel-content::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 10px;
+    }
+
+    /* بطاقة الدراسة الجانبية */
+    .study-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      animation: fadeIn 0.22s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .part-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.94rem;
+      font-weight: 800;
+      color: #ffffff;
+      padding-bottom: 9px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .part-color-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      flex-shrink: 0;
+      box-shadow: 0 0 10px currentColor;
+    }
+
+    .info-section {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .info-label {
+      font-size: 0.76rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    .info-text {
+      font-size: 0.84rem;
+      line-height: 1.62;
+      color: var(--text-secondary);
+    }
+
+    .tip-box {
+      background: rgba(245, 158, 11, 0.11);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .tip-box .info-label {
+      color: #fbbf24;
+    }
+
+    .tip-box .info-text {
+      color: #fef3c7;
+      font-size: 0.81rem;
+    }
+
+    .launch-wb-btn {
+      width: 100%;
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 5px 16px rgba(234, 88, 12, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.2s ease;
+    }
+
+    .launch-wb-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 7px 20px rgba(234, 88, 12, 0.5);
+    }
+
+    .quick-list-title {
+      font-size: 0.79rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .quick-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .quick-item {
+      width: 100%;
+      text-align: right;
+      font-family: inherit;
+      background: rgba(30, 41, 59, 0.55);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      padding: 8px 11px;
+      color: var(--text-secondary);
+      font-size: 0.81rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      transition: all 0.16s ease;
+    }
+
+    .quick-item:hover {
+      background: var(--bg-card-hover);
+      color: #ffffff;
+      transform: translateX(-2px);
+    }
+
+    .quick-item.active {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .quick-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* واجهة وضع الاختبار */
+    .quiz-box {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .quiz-stats {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .score-pill {
+      background: rgba(16, 185, 129, 0.16);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      background: rgba(148, 163, 184, 0.16);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #818cf8);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    .quiz-question-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .quiz-question-text {
+      font-size: 0.9rem;
+      font-weight: 700;
+      line-height: 1.6;
+      color: #ffffff;
+    }
+
+    .feedback-box {
+      border-radius: 10px;
+      padding: 11px 13px;
+      font-size: 0.83rem;
+      line-height: 1.55;
+      font-weight: 600;
+      display: none;
+    }
+
+    .feedback-box.correct {
+      display: block;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #a7f3d0;
+    }
+
+    .feedback-box.wrong {
+      display: block;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+      animation: shake 0.32s ease;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      50% { transform: translateX(5px); }
+      75% { transform: translateX(-3px); }
+    }
+
+    .primary-btn {
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 14px;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    .primary-btn:hover {
+      transform: translateY(-1px);
+    }
+
+    /* =========================================================
+       السبورة التفاعلية المتحركة (مستوحاة تماماً من الفيديو)
+       ========================================================= */
+    .wb-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 11, 22, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .wb-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .wb-board {
+      position: relative;
+      width: 100%;
+      max-width: 980px;
+      height: 100%;
+      max-height: 670px;
+      background-color: var(--wb-paper);
+      background-image: radial-gradient(rgba(148, 163, 184, 0.26) 1px, transparent 1px);
+      background-size: 20px 20px;
+      color: var(--wb-ink);
+      border-radius: 24px;
+      border: 2px solid #e2dccf;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transform: scale(0.96);
+      transition: transform 0.25s ease;
+    }
+
+    .wb-overlay.open .wb-board {
+      transform: scale(1);
+    }
+
+    /* رأس السبورة */
+    .wb-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(251, 250, 246, 0.92);
+      z-index: 5;
+    }
+
+    .wb-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .wb-icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.16s ease;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+
+    .wb-icon-btn:hover {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+
+    .wb-back-btn {
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 800;
+      background: #0f172a;
+      color: #ffffff;
+      border: none;
+      border-radius: 999px;
+      padding: 6px 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.16s ease;
+    }
+
+    .wb-back-btn:hover {
+      background: #1e293b;
+    }
+
+    .wb-title {
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: #64748b;
+      text-align: center;
+    }
+
+    /* منطقة الرسم التفاعلي (الخريطة الذهنية + القلم المتحرك) */
+    .wb-stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 18px 84px;
+    }
+
+    /* كرة الصوت المتحركة أعلى الخريطة مثل الفيديو */
+    .wb-voice-orb {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #60a5fa, #ec4899 70%, #6366f1);
+      box-shadow: 0 0 0 0 rgba(236, 72, 153, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 4;
+      transition: transform 0.2s ease;
+    }
+
+    .wb-voice-orb.speaking {
+      animation: orbPulse 1.4s infinite ease-in-out;
+    }
+
+    @keyframes orbPulse {
+      0% { transform: translateX(-50%) scale(1); box-shadow: 0 0 0 0 rgba(236, 72, 153, 0.55); }
+      50% { transform: translateX(-50%) scale(1.1); box-shadow: 0 0 0 14px rgba(56, 189, 248, 0); }
+      100% { transform: translateX(-50%) scale(1); box-shadow: 0 0 0 0 rgba(236, 72, 153, 0); }
+    }
+
+    /* حاوية الخريطة الذهنية */
+    .wb-mindmap {
+      position: relative;
+      width: 100%;
+      max-width: 820px;
+      height: 390px;
+    }
+
+    .wb-svg-arrows {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .wb-arrow-path {
+      fill: none;
+      stroke: #475569;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-dasharray: 320;
+      stroke-dashoffset: 320;
+      transition: stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .wb-arrow-path.drawn {
+      stroke-dashoffset: 0;
+    }
+
+    /* العقدة المركزية الصفراء (مثل الطلائعيات في الفيديو) */
+    .wb-center-node {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.7);
+      background: linear-gradient(135deg, #fde68a, #fbbf24);
+      border: 2.5px solid #b45309;
+      color: #451a03;
+      padding: 12px 24px;
+      border-radius: 999px;
+      font-size: 1rem;
+      font-weight: 900;
+      text-align: center;
+      box-shadow: 0 8px 20px rgba(245, 158, 11, 0.25);
+      z-index: 3;
+      opacity: 0;
+      transition: all 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      max-width: 270px;
+    }
+
+    .wb-center-node.visible {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    /* البطاقات الفرعية الثلاث */
+    .wb-branch-card {
+      position: absolute;
+      width: 255px;
+      background: var(--wb-card);
+      border: 2px solid var(--wb-border);
+      border-radius: 16px;
+      padding: 11px 14px;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+      z-index: 3;
+      opacity: 0;
+      transform: scale(0.85) translateY(8px);
+      transition: all 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .wb-branch-card.visible {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+
+    .wb-branch-card.active-step {
+      border-color: #0284c7;
+      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22), 0 8px 20px rgba(15, 23, 42, 0.12);
+    }
+
+    .wb-branch-1 { top: 8%; right: 2%; }
+    .wb-branch-2 { top: 8%; left: 2%; }
+    .wb-branch-3 { bottom: 13%; left: 50%; transform: translateX(-50%) scale(0.85); width: 310px; }
+    .wb-branch-3.visible { transform: translateX(-50%) scale(1); }
+
+    .wb-branch-title {
+      font-size: 0.85rem;
+      font-weight: 900;
+      color: #0f172a;
+      margin-bottom: 3px;
+    }
+
+    .wb-branch-body {
+      font-size: 0.78rem;
+      line-height: 1.55;
+      color: var(--wb-muted);
+      font-weight: 600;
+    }
+
+    /* شريط الكلمة المفتاحية مع التظليل الأصفر المتحرك */
+    .wb-highlight-wrap {
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 3;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+
+    .wb-highlight-wrap.visible {
+      opacity: 1;
+    }
+
+    .wb-highlight-pill {
+      position: relative;
+      display: inline-block;
+      padding: 4px 16px;
+      font-size: 0.92rem;
+      font-weight: 900;
+      color: #0f172a;
+      direction: ltr;
+    }
+
+    .wb-highlight-sweep {
+      position: absolute;
+      inset: 2px 0;
+      background: var(--wb-yellow);
+      border-radius: 6px;
+      z-index: -1;
+      transform-origin: right center;
+      transform: scaleX(0);
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .wb-highlight-wrap.swept .wb-highlight-sweep {
+      transform: scaleX(1);
+    }
+
+    /* القلم التفاعلي المتحرك */
+    .wb-stylus {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      font-size: 1.7rem;
+      pointer-events: none;
+      z-index: 10;
+      filter: drop-shadow(0 6px 8px rgba(15, 23, 42, 0.28));
+      transition: top 0.65s cubic-bezier(0.22, 1, 0.36, 1), left 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      opacity: 0;
+    }
+
+    .wb-stylus.active {
+      opacity: 1;
+    }
+
+    /* فقاعة الفخ الامتحاني الاختيارية على السبورة */
+    .wb-trap-bubble {
+      position: absolute;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      width: 90%;
+      max-width: 560px;
+      background: #fffbeb;
+      border: 2px solid #f59e0b;
+      color: #78350f;
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      line-height: 1.6;
+      box-shadow: 0 14px 32px rgba(245, 158, 11, 0.22);
+      z-index: 12;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+    }
+
+    .wb-trap-bubble.show {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* الترجمة الحية (Subtitles) أسفل السبورة */
+    .wb-caption-bar {
+      position: absolute;
+      bottom: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 92%;
+      max-width: 760px;
+      text-align: center;
+      background: rgba(15, 23, 42, 0.06);
+      border-radius: 10px;
+      padding: 6px 14px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: #1e293b;
+      min-height: 34px;
+    }
+
+    /* الشريط السفلي الداكن العائم (مثل شريط الآيباد في الفيديو) */
+    .wb-bottom-pill {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #111827;
+      color: #f8fafc;
+      border-radius: 999px;
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.4);
+      z-index: 15;
+      max-width: 95%;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .wb-pill-btn {
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: #1f2937;
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 999px;
+      padding: 5px 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .wb-pill-btn:hover {
+      background: #374151;
+      color: #ffffff;
+    }
+
+    .wb-pill-btn.active {
+      background: #38bdf8;
+      color: #0f172a;
+      border-color: #38bdf8;
+    }
+
+    .wb-step-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: none;
+      background: #1f2937;
+      color: #cbd5e1;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .wb-step-btn.active {
+      background: #f59e0b;
+      color: #111827;
+    }
+
+    /* استجابة الهواتف والشاشات الصغيرة */
+    @media (max-width: 900px) {
+      .app-layout {
+        flex-direction: column;
+      }
+      .viewport-wrapper {
+        flex: none;
+        width: 100%;
+        min-width: 100%;
+        height: 58vh;
+      }
+      .side-panel {
+        width: 100%;
+        min-width: 100%;
+        max-width: 100%;
+        height: 42vh;
+        border-left: none;
+        border-top: 1px solid var(--border-subtle);
+      }
+      .controls-hint {
+        display: none;
+      }
+      .wb-branch-card {
+        width: 46%;
+        padding: 8px 10px;
+      }
+      .wb-branch-3 {
+        width: 84%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- اللوحة الجانبية للدراسة والاختبار -->
+    <aside class="side-panel" aria-label="لوحة الدراسة">
+      <div class="panel-header">
+        <div class="panel-subtitle" id="panel-unit-label">الوحدة 1: التوابع والتناظر</div>
+        <div class="panel-heading" id="panel-mode-title">بطاقة الدراسة التفاعلية</div>
+      </div>
+      <div class="panel-content" id="panel-content"></div>
+    </aside>
+
+    <!-- منفذ العرض ثلاثي الأبعاد -->
+    <main class="viewport-wrapper" id="viewport-container">
+      <canvas id="three-canvas"></canvas>
+
+      <!-- الشريط العلوي العائم -->
+      <div class="hud-bar">
+        <div class="hud-group">
+          <div class="unit-tabs" role="tablist" aria-label="اختيار الوحدة">
+            <button type="button" class="unit-btn active" data-unit="1">الوحدة 1: التوابع والتناظر</button>
+            <button type="button" class="unit-btn" data-unit="2">الوحدة 2: الاشتقاق والمماسات</button>
+            <button type="button" class="unit-btn" data-unit="3">الوحدة 3: الاطراد والقيم الحدية</button>
+          </div>
+        </div>
+
+        <div class="hud-group">
+          <div class="mode-switch" role="tablist" aria-label="وضع الدراسة">
+            <button id="btn-explore" class="mode-btn active" type="button">وضع الاستكشاف</button>
+            <button id="btn-quiz" class="mode-btn" type="button">وضع الاختبار</button>
+          </div>
+          <button id="btn-reset" class="hud-btn" type="button" title="إعادة ضبط الكاميرا">↺ إعادة ضبط العرض</button>
+          <label class="auto-wb-toggle" title="فتح السبورة التفاعلية تلقائياً عند النقر على أي مجسم">
+            <input type="checkbox" id="chk-auto-wb" checked />
+            <span>فتح السبورة عند النقر</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="controls-hint">
+        السحب للتدوير • العجلة للتقريب • الزر الأيمن للتحريك • انقر على أي مجسم لفتح شرح السبورة
+      </div>
+
+      <!-- نافذة السبورة التفاعلية المتحركة (مستوحاة من الفيديو) -->
+      <div id="wb-overlay" class="wb-overlay" aria-hidden="true">
+        <div class="wb-board" role="dialog" aria-modal="true" aria-labelledby="wb-topic-title">
+          <div class="wb-header">
+            <div class="wb-header-actions">
+              <button type="button" id="wb-btn-close" class="wb-back-btn">✕ العودة للمجسم 3D</button>
+              <button type="button" id="wb-btn-replay" class="wb-icon-btn" title="إعادة الشرح">↺</button>
+              <button type="button" id="wb-btn-mute" class="wb-icon-btn" title="كتم / تشغيل الصوت">🔊</button>
+              <button type="button" id="wb-btn-speed" class="wb-icon-btn" title="سرعة الصوت">1x</button>
+            </div>
+            <div id="wb-topic-title" class="wb-title">عنوان الدرس</div>
+            <div style="width: 34px;"></div>
+          </div>
+
+          <div class="wb-stage">
+            <div id="wb-voice-orb" class="wb-voice-orb" aria-hidden="true"></div>
+
+            <!-- فقاعة الفخ الامتحاني -->
+            <div id="wb-trap-bubble" class="wb-trap-bubble"></div>
+
+            <!-- الخريطة الذهنية + أسهم SVG + القلم -->
+            <div class="wb-mindmap" id="wb-mindmap">
+              <svg class="wb-svg-arrows" viewBox="0 0 820 390" preserveAspectRatio="none">
+                <!-- سهم من المركز إلى الفرع 1 (يمين أعلى) -->
+                <path id="wb-arrow-1" class="wb-arrow-path" d="M 470 155 Q 570 120 620 95" />
+                <!-- سهم من المركز إلى الفرع 2 (يسار أعلى) -->
+                <path id="wb-arrow-2" class="wb-arrow-path" d="M 350 155 Q 250 120 200 95" />
+                <!-- سهم من المركز إلى الفرع 3 (أسفل) -->
+                <path id="wb-arrow-3" class="wb-arrow-path" d="M 410 205 L 410 258" />
+              </svg>
+
+              <div id="wb-center-node" class="wb-center-node"></div>
+
+              <div id="wb-branch-1" class="wb-branch-card wb-branch-1">
+                <div class="wb-branch-title" id="wb-b1-title"></div>
+                <div class="wb-branch-body" id="wb-b1-body"></div>
+              </div>
+
+              <div id="wb-branch-2" class="wb-branch-card wb-branch-2">
+                <div class="wb-branch-title" id="wb-b2-title"></div>
+                <div class="wb-branch-body" id="wb-b2-body"></div>
+              </div>
+
+              <div id="wb-branch-3" class="wb-branch-card wb-branch-3">
+                <div class="wb-branch-title" id="wb-b3-title"></div>
+                <div class="wb-branch-body" id="wb-b3-body"></div>
+              </div>
+
+              <div id="wb-highlight-wrap" class="wb-highlight-wrap">
+                <span class="wb-highlight-pill">
+                  <span class="wb-highlight-sweep"></span>
+                  <span id="wb-highlight-text"></span>
+                </span>
+              </div>
+
+              <div id="wb-stylus" class="wb-stylus" aria-hidden="true">✏️</div>
+            </div>
+
+            <!-- الترجمة المتزامنة -->
+            <div id="wb-caption-bar" class="wb-caption-bar"></div>
+
+            <!-- الشريط السفلي الداكن العائم -->
+            <div class="wb-bottom-pill">
+              <button type="button" id="wb-btn-playpause" class="wb-pill-btn">⏸ إيقاف مؤقت</button>
+              <button type="button" class="wb-step-btn" data-step="0">1</button>
+              <button type="button" class="wb-step-btn" data-step="1">2</button>
+              <button type="button" class="wb-step-btn" data-step="2">3</button>
+              <button type="button" class="wb-step-btn" data-step="3">4</button>
+              <button type="button" id="wb-btn-trap" class="wb-pill-btn">💡 فخ امتحاني</button>
+              <button type="button" id="wb-btn-next-part" class="wb-pill-btn">الجزء التالي ◀</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- التلميح العائم عند التمرير بالماوس -->
+  <div id="hover-tooltip" class="hover-tooltip" role="tooltip">
+    <span id="tooltip-dot" class="tooltip-dot"></span>
+    <span id="tooltip-text"></span>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // 1. قاعدة بيانات الوحدات الثلاث (18 جزءاً من منهج الحادي عشر)
+      // =========================================================
+      const UNITS = {
+        1: {
+          title: 'الوحدة 1: التوابع والتناظر وكثيرات الحدود',
+          defaultCam: { pos: [0.8, 3.2, 9.8], target: [0.0, 0.2, 0] },
+          parts: [
+            {
+              id: 'u1_parabola',
+              name: 'القطع المكافئ (تابع زوجي: f(x) = x²)',
+              color: '#3b82f6',
+              explanation: 'تابع مرجعي معرف على R، متناقص تماماً على ]-∞, 0] ومتزايد تماماً على [0, +∞[. يحقق الشرط f(-x) = f(x) لكل x.',
+              role: 'يمثل النموذج الأساسي للتابع الزوجي حيث ينطبق النصف الأيمن على الأيسر بالانعكاس حول محور التراتيب yy\'.',
+              tip: 'لا يكفي التحقق من f(-x) = f(x) فقط! يجب أولاً التأكد من شرط التناظر لمجموعة التعريف: إذا كانت x ∈ Df فإن -x ∈ Df (مثلاً √x ليس زوجياً ولا فردياً لأن مجموعة تعريفه غير متناظرة).',
+              quizClue: 'انقر على التابع المرجعي الزوجي الذي يتناظر خطه البياني حول محور التراتيب yy\' ويحقق f(-x) = f(x).',
+              camPos: [0.0, 2.0, 6.2],
+              camTarget: [0.0, 0.0, 0],
+              wb: {
+                center: 'التابع الزوجي والقطع المكافئ',
+                b1Title: '1. شرط التعريف والزوجية',
+                b1Body: 'لكل x ∈ Df يكون -x ∈ Df ويتحقق f(-x) = f(x).',
+                b2Title: '2. التفسير الهندسي',
+                b2Body: 'الخط البياني متناظر تماماً حول محور التراتيب yy\'.',
+                b3Title: '3. مثال من النوطة',
+                b3Body: 'f(x)=3/x² زوجي، بينما f(x)=x²+2x ليس زوجياً ولا فردياً (مثال معاكس: f(1)=3 ≠ f(-1)=-1).',
+                keyword: 'f(-x) = f(x)'
+              }
+            },
+            {
+              id: 'u1_hyperbola',
+              name: 'القطع الزائد (تابع فردي: f(x) = 1/x)',
+              color: '#f97316',
+              explanation: 'تابع مرجعي معرف على R* = R\\{0}، متناقص تماماً على كل من المجالين ]-∞, 0[ و ]0, +∞[ على حدة، ويحقق f(-x) = -f(x).',
+              role: 'يوضح مفهوم استبعاد أصفار المقام من مجموعة التعريف، ومفهوم التناظر المركزي بالنسبة لمبدأ الإحداثيات O.',
+              tip: 'خطأ شائع جداً القول إن 1/x متناقص على كامل R*! الصحيح أنه متناقص تماماً على كل مجال من مجالي تعريفه على حدة، لأن f(-1) = -1 < f(1) = 1.',
+              quizClue: 'انقر على التابع المرجعي الفردي المعرف على R\\{0} والمتناظر بالنسبة لمبدأ الإحداثيات O.',
+              camPos: [0.8, 2.2, 6.8],
+              camTarget: [0.0, 0.0, 0],
+              wb: {
+                center: 'التابع الفردي والقطع الزائد',
+                b1Title: '1. مجموعة التعريف',
+                b1Body: 'معرف على R\\{0} لأننا نستبعد القيم التي تعدم المقام.',
+                b2Title: '2. شرط الفردية والتناظر',
+                b2Body: 'يحقق f(-x) = -f(x) وخطه البياني متناظر حول المبدأ O.',
+                b3Title: '3. قاعدة ذهبية',
+                b3Body: 'إذا كان f تابعاً فردياً ومعرفاً عند الصفر، فإن f(0) = 0 حتماً.',
+                keyword: 'f(-x) = -f(x)'
+              }
+            },
+            {
+              id: 'u1_sym_axis',
+              name: 'محور التناظر (x = a)',
+              color: '#10b981',
+              explanation: 'المستقيم الشاقولي x = a يكون محور تناظر للخط البياني Cf إذا كان لكل x = a+h ∈ Df فإن a-h ∈ Df ويتحقق f(a+h) = f(a-h).',
+              role: 'يعمم فكرة التابع الزوجي ليشمل منحنيات متناظرة حول أي مستقيم موازٍ لمحور التراتيب وليس فقط محور التراتيب نفسه.',
+              tip: 'لإثبات محور التناظر بطريقة سحب المحاور نستخدم x = X + a و y = Y + b، فإذا أصبح التابع الجديد F(X) زوجياً ثبت أن x = a محور تناظر (وللخط محور تناظر واحد على الأكثر).',
+              quizClue: 'انقر على المستوي الشاقولي الذي يمثل محور تناظر x = a ويحقق f(a+h) = f(a-h).',
+              camPos: [3.2, 1.8, 5.2],
+              camTarget: [1.5, 0.4, 0],
+              wb: {
+                center: 'محور التناظر x = a',
+                b1Title: '1. الشرط الجبري',
+                b1Body: 'لكل a+h ∈ Df يكون a-h ∈ Df ويتحقق f(a+h) = f(a-h).',
+                b2Title: '2. مثال من النوطة',
+                b2Body: 'التابع f(x) = -3x² + 5x - 1 متناظر حول المستقيم x = 5/6.',
+                b3Title: '3. طريقة سحب المحاور',
+                b3Body: 'نعوض x = X + a فيتحول التابع إلى تابع زوجي F(-X) = F(X).',
+                keyword: 'f(a+h) = f(a-h)'
+              }
+            },
+            {
+              id: 'u1_sym_center',
+              name: 'مركز التناظر A(a, b) وسحب المحاور',
+              color: '#eab308',
+              explanation: 'النقطة A(a, b) مركز تناظر للخط Cf إذا كان لكل a+h ∈ Df فإن a-h ∈ Df ويتحقق f(a+h) + f(a-h) = 2b.',
+              role: 'يختصر دراسة المنحني إلى نصفه فقط، ويكشف العلاقة الهندسية عبر دساتير سحب المعلم من O إلى A بعلاقة شال: x = X + a و y = Y + b.',
+              tip: 'كثير من الطلاب ينسون الرقم 2 في الطرف الثاني ويكتبون f(a+h) + f(a-h) = b بدلاً من 2b! تذكر أن b هو المتوسط الحسابي: (y + y\') / 2 = b.',
+              quizClue: 'انقر على النقطة الذهبية التي تمثل مركز التناظر A(a, b) ودساتير سحب المحاور.',
+              camPos: [-2.8, 2.0, 5.0],
+              camTarget: [-1.5, 0.8, 0],
+              wb: {
+                center: 'مركز التناظر A(a, b)',
+                b1Title: '1. القانون السريع',
+                b1Body: 'لكل a±h ∈ Df يتحقق: f(a+h) + f(a-h) = 2b.',
+                b2Title: '2. دساتير سحب المحاور',
+                b2Body: 'ننقل المبدأ إلى A باستخدام: x = X + a و y = Y + b.',
+                b3Title: '3. مثال من النوطة',
+                b3Body: 'التابع f(x)=(x+1)/(x+2) مركز تناظره A(-2,1) لأن F(X) = -1/X فردي.',
+                keyword: 'f(a+h) + f(a-h) = 2b'
+              }
+            },
+            {
+              id: 'u1_sine',
+              name: 'التابع الدوري (f(x) = sin x)',
+              color: '#06b6d4',
+              explanation: 'تابع مرجعي معرف على R ودوري دوره 2π، أي sin(x + 2π) = sin(x)، محصور دائماً بين -1 و +1.',
+              role: 'يشرح التوابع الدورية وكيف ندرس الاطراد على دور واحد [0, 2π] ثم نعممه على كامل R.',
+              tip: 'انتبه عند تركيب تابع مثلثي مع مقلوب مثل 1/(sin x + 2): المقام محصور بين 1 و 3 فلا ينعدم أبداً، ومقلوب تابع متزايد موجب يكون متناقصاً!',
+              quizClue: 'انقر على الموجة الجيبية الدورية التي يتكرر شكلها كل 2π وتنحصر قيمها بين -1 و +1.',
+              camPos: [0.5, 2.4, 7.2],
+              camTarget: [0.0, -0.4, -1.5],
+              wb: {
+                center: 'التوابع الدورية والاطراد',
+                b1Title: '1. خاصية الدورية',
+                b1Body: 'sin(x + 2π) = sin(x) و cos(x + 2π) = cos(x) على R.',
+                b2Title: '2. حصر القيم',
+                b2Body: 'دائماً -1 ≤ sin x ≤ 1، مما يمنع انعدام مقام مثل sin x + 2.',
+                b3Title: '3. قاعدة المقلوب 1/f',
+                b3Body: 'التابع 1/f يخالف f بالاطراد إذا حافظ f على إشارة ثابتة في المجال.',
+                keyword: '1/3 ≤ 1/(sin x + 2) ≤ 1'
+              }
+            },
+            {
+              id: 'u1_composition',
+              name: 'آلة تركيب التوابع (g ∘ f) وكثيرات الحدود',
+              color: '#a855f7',
+              explanation: 'التابع المركب (g ∘ f)(x) = g(f(x)) يطبق التابع f أولاً ثم يدخل الناتج في التابع g. مجموعة تعريفه: Df \\ {x : f(x) ∉ Dg}.',
+              role: 'يحدد اطراد التوابع المعقدة فوراً (المبرهنة 3): تركيب تابعيين متفقين بالاطراد = متزايد تماماً، ومختلفين بالاطراد = متناقص تماماً.',
+              tip: 'التابعان h = g ∘ f و k بعد الاختصار ليسا متساويين إذا اختلفت مجموعة التعريف! تذكر دائماً إيجاد مجموعة التعريف قبل الاختصار الجبري.',
+              quizClue: 'انقر على آلة الحلقات المتصلة التي تمثل انتقال x عبر f ثم g لتشكيل التابع المركب g ∘ f.',
+              camPos: [0.0, 3.0, 6.2],
+              camTarget: [0.0, 2.2, -1.8],
+              wb: {
+                center: 'تركيب التوابع g ∘ f',
+                b1Title: '1. مجموعة التعريف',
+                b1Body: 'يجب أن ينتمي x إلى Df وأن تقع صورته f(x) داخل Dg.',
+                b2Title: '2. مبرهنة الاطراد',
+                b2Body: 'متفقان بالاطراد ⟹ متزايد تماماً، مختلفان ⟹ متناقص تماماً.',
+                b3Title: '3. القسمة الإقليدية',
+                b3Body: 'A(x) = Q(x)B(x) + R(x)، وباقي القسمة على (x - a) هو A(a).',
+                keyword: 'D(g∘f) = {x∈Df : f(x)∈Dg}'
+              }
+            }
+          ]
+        },
+
+        2: {
+          title: 'الوحدة 2: الاشتقاق والمماسات والتقريب التآلفي',
+          defaultCam: { pos: [1.8, 2.8, 8.6], target: [0.8, 0.8, 0] },
+          parts: [
+            {
+              id: 'u2_curve',
+              name: 'المنحني الاشتقاقي Cf (y = x²)',
+              color: '#3b82f6',
+              explanation: 'خط بياني لتابع قابل للاشتقاق على مجاله (مثل كثيرات الحدود الاشتقاقية على R)، يقبل عند كل نقطة منه مماساً وحيداً غير شاقولي.',
+              role: 'يشكل الأساس الهندسي لفهم الاشتقاق؛ فكل نقطة A(a, f(a)) عليه يرتبط بها ميل لحظي هو العدد المشتق f\'(a).',
+              tip: 'التابع f(x) = √x معرف على [0, +∞[ لكنه اشتقاقي فقط على ]0, +∞[ لأن مشتقه 1/(2√x) غير معرف عند الصفر!',
+              quizClue: 'انقر على الخط البياني الأزرق للتابع الاشتقاقي الذي يقبل مماساً عند كل نقطة من نقاطه.',
+              camPos: [0.6, 2.5, 6.6],
+              camTarget: [0.5, 1.0, 0],
+              wb: {
+                center: 'المنحني وقابلية الاشتقاق',
+                b1Title: '1. تعريف العدد المشتق',
+                b1Body: 'وجود نهاية حقيقية لمعدل التغير g(h) عندما تسعى h نحو الصفر.',
+                b2Title: '2. قواعد اشتقاق سريعة',
+                b2Body: '(xⁿ)\' = n·xⁿ⁻¹ ، ومشتق الجذر (√u)\' = u\' / (2√u).',
+                b3Title: '3. مجموعة الاشتقاق',
+                b3Body: 'نحدد دائماً المجموعة التي تكون فيها حسابات المشتق صحيحة أولاً.',
+                keyword: "f'(a) = lim [f(a+h)-f(a)] / h"
+              }
+            },
+            {
+              id: 'u2_secant',
+              name: 'المستقيم القاطع AB (معدل التغير g(h))',
+              color: '#f59e0b',
+              explanation: 'المستقيم الواصل بين نقطتين من المنحني فواصلها a و a+h؛ ميله يساوي معدل التغير g(h) = [f(a+h) - f(a)] / h.',
+              role: 'عندما تقترب h من الصفر (h → 0)، يدور هذا القاطع ليصبح هو المستقيم المماس في النقطة A!',
+              tip: 'عند استخدام التعريف لإيجاد f\'(a)، يجب اختصار h من البسط والمقام قبل تعويض h = 0 وإلا ستحصل على حالة عدم تعيين 0/0.',
+              quizClue: 'انقر على المستقيم البرتقالي القاطع للمنحني في نقطتين والذي يمثل ميله معدل التغير g(h).',
+              camPos: [2.8, 2.6, 5.4],
+              camTarget: [1.9, 1.5, 0],
+              wb: {
+                center: 'معدل التغير والمستقيم القاطع',
+                b1Title: '1. صيغة معدل التغير',
+                b1Body: 'g(h) = [f(a+h) - f(a)] / h بشرط h ≠ 0.',
+                b2Title: '2. التعامل مع الجذور',
+                b2Body: 'نضرب البسط والمقام بمرافق البسط للتخلص من h في المقام.',
+                b3Title: '3. الانتقال للمماس',
+                b3Body: 'عندما h → 0 ينطبق القاطع على المماس ويصبح ميله f\'(a).',
+                keyword: 'g(h) = (f(a+h) - f(a)) / h'
+              }
+            },
+            {
+              id: 'u2_tangent',
+              name: 'المستقيم المماس T عند A',
+              color: '#10b981',
+              explanation: 'المستقيم الذي يمس المنحني في النقطة A(a, f(a)) وميله هو العدد المشتق f\'(a). معادلته: y = f\'(a)(x - a) + f(a).',
+              role: 'يصف اتجاه المنحني اللحظي، ويُستخدم لإيجاد المماسات الأفقية (عندما f\'(a)=0) أو الموازية لمستقيم ميله m (عندما f\'(a)=m).',
+              tip: 'إذا طُلب مماس يمر من نقطة خارجية لا تقع على المنحني، لا تعوض فاصلتها مكان a! بل افرض نقطة التماس a مجهولة ثم عوض إحداثيات النقطة الخارجية لإيجاد a.',
+              quizClue: 'انقر على المستقيم الأخضر الذي يمس المنحني في نقطة واحدة A وميله يساوي f\'(a).',
+              camPos: [2.2, 2.0, 5.2],
+              camTarget: [1.5, 1.1, 0],
+              wb: {
+                center: 'معادلة المماس T',
+                b1Title: '1. المعادلة الذهبية',
+                b1Body: 'y = f\'(a)(x - a) + f(a) عند النقطة A(a, f(a)).',
+                b2Title: '2. المماس الأفقي',
+                b2Body: 'يوازي محور الفواصل xx\' إذا وفقط إذا كان f\'(a) = 0.',
+                b3Title: '3. مماسان متعامدان',
+                b3Body: 'يتعامد مماسان إذا كان جداء ميليهما f\'(a)·f\'(c) = -1.',
+                keyword: "y = f'(a)(x - a) + f(a)"
+              }
+            },
+            {
+              id: 'u2_approx',
+              name: 'التقريب التآلفي المحلي وخطأ التقريب MP',
+              color: '#f43f5e',
+              explanation: 'بجوار نقطة التماس A، تكون تراتيب المماس قريبة جداً من تراتيب المنحني: f(a+h) ≈ f(a) + h·f\'(a).',
+              role: 'يسمح بحساب قيم تقريبية لجذور وأعداد صعبة ذهنياً (مثل √16.2 ≈ 4 + 0.2 × (1/8) = 4.025 من النوطة!).',
+              tip: 'الخطأ المرتكب في التقريب هو المسافة الشاقولية MP = |f(a+h) - y(a+h)|، وكلما صغرت h اقترب الخطأ من الصفر بسرعة أكبر.',
+              quizClue: 'انقر على القطعة الحمراء الشاقولية MP التي تمثل الفرق والخطأ في التقريب التآلفي المحلي.',
+              camPos: [3.2, 2.4, 4.4],
+              camTarget: [2.35, 2.3, 0],
+              wb: {
+                center: 'التقريب التآلفي المحلي',
+                b1Title: '1. دستور التقريب',
+                b1Body: 'بجوار a نكتب: f(a+h) ≈ f(a) + h·f\'(a).',
+                b2Title: '2. مثال النوطة √16.2',
+                b2Body: 'نختار a = 16 و h = 0.2، فيكون f(16)=4 و f\'(16)=1/8.',
+                b3Title: '3. النتيجة والخطأ MP',
+                b3Body: '√16.2 ≈ 4 + 0.2/8 = 4.025، والخطأ هو المسافة الشاقولية MP.',
+                keyword: "f(a+h) ≈ f(a) + h·f'(a)"
+              }
+            },
+            {
+              id: 'u2_construction',
+              name: 'الإنشاء الهندسي لمماس القطع المكافئ (H و I)',
+              color: '#a855f7',
+              explanation: 'في القطع المكافئ y = x²، المماس عند A(a, a²) يقطع محور التراتيب في النقطة I(0, -a²)، وهي نظيرة المسقط القائم H(0, a²) بالنسبة لذروة القطع O!',
+              role: 'يمنحك طريقة هندسية سريعة ودقيقة لرسم المماس بالمسطرة فقط دون حساب الميل.',
+              tip: 'في القطع الزائد y = 1/x القاعدة مختلفة: نقطة التماس M(a, 1/a) هي منتصف القطعة AB الواصلة بين تقاطعي المماس مع المحورين A(2a,0) و B(0, 2/a).',
+              quizClue: 'انقر على المسقط البنفسجي H ونظيرته I على محور التراتيب المستخدمين لإنشاء المماس هندسياً.',
+              camPos: [-1.2, 1.2, 5.4],
+              camTarget: [0.4, 0.2, 0],
+              wb: {
+                center: 'الإنشاء الهندسي للمماسات',
+                b1Title: '1. القطع المكافئ y = x²',
+                b1Body: 'نسقط A على yy\' فنجد H، نأخذ نظيرتها I بالنسبة لـ O ثم نصل AI.',
+                b2Title: '2. القطع الزائد y = 1/x',
+                b2Body: 'نأخذ A(2a,0) و B(0,2/a) ونصل AB فتكون M منتصف AB.',
+                b3Title: '3. خاصية المحرق',
+                b3Body: 'الأشعة الموازية لمحور القطع تنعكس مارة بالمحرق F(0, 1/4).',
+                keyword: 'I(0, -a²) نظيرة H(0, a²)'
+              }
+            },
+            {
+              id: 'u2_relpos',
+              name: 'الوضع النسبي لمنحني ومماسه (f(x) - yT)',
+              color: '#06b6d4',
+              explanation: 'لدراسة الوضع النسبي بين المنحني Cf ومماسه T، ندرس إشارة الفرق d(x) = f(x) - yT. إذا كان موجباً فالمنحني فوق المماس، وإذا كان سالباً فتحته.',
+              role: 'يثبت أن القطع المكافئ y = x² يقع فوق جميع مماساته لأن (x-a)² ≥ 0 دائماً، بينما في المكعب y = x³ يغير وضعه حسب إشارة (x + 2a).',
+              tip: 'لا تنسَ تحليل الفرق f(x) - yT مع ملاحظة أن (x - a)² يظهر دائماً كعامل مشترك (جذر مضاعف عند نقطة التماس a)!',
+              quizClue: 'انقر على الستارة السماوية الشفافة بين المنحني والمماس التي توضح إشارة الفرق f(x) - yT.',
+              camPos: [0.8, 1.5, 5.8],
+              camTarget: [0.5, 0.4, 0],
+              wb: {
+                center: 'الوضع النسبي للمنحني ومماسه',
+                b1Title: '1. القاعدة العامة',
+                b1Body: 'ندرس إشارة الفرق f(x) - yT (موجب ⟹ فوق، سالب ⟹ تحت).',
+                b2Title: '2. في القطع المكافئ',
+                b2Body: 'x² - (2ax - a²) = (x - a)² ≥ 0 ⟹ يقع فوق كل مماساته.',
+                b3Title: '3. في المكعب y = x³',
+                b3Body: 'الفرق هو (x - a)²(x + 2a) فإشارته من إشارة (x + 2a).',
+                keyword: 'f(x) - yT = (x - a)² ≥ 0'
+              }
+            }
+          ]
+        },
+
+        3: {
+          title: 'الوحدة 3: المشتق والاطراد والقيم الحدية',
+          defaultCam: { pos: [0.5, 3.2, 10.6], target: [0.0, 0.6, 0] },
+          parts: [
+            {
+              id: 'u3_maxima',
+              name: 'القيمة الكبرى محلياً (القمة المحلية)',
+              color: '#f59e0b',
+              explanation: 'إذا غير المشتق f\'(x) إشارته عند c من الموجب (+) إلى السالب (-)، فإن M = f(c) قيمة كبرى محلياً للتابع.',
+              role: 'تحدد الذروة المحلية للمنحني حيث يصبح المماس أفقياً (f\'(c) = 0) ويتحول التابع من التزايد إلى التناقص.',
+              tip: 'انعدام المشتق f\'(c) = 0 وحده لا يكفي لوجود قيمة حدية! يجب أن يغير المشتق إشارته عند c (في x³ ينعدم المشتق عند 0 لكنه لا يغير إشارته فلا توجد قيمة حدية).',
+              quizClue: 'انقر على القمة الذهبية المحلية التي يغير عندها المشتق إشارته من (+) إلى (-).',
+              camPos: [-1.8, 2.5, 4.6],
+              camTarget: [-1.41, 1.41, 0],
+              wb: {
+                center: 'القيمة الكبرى محلياً',
+                b1Title: '1. شرط المشتق',
+                b1Body: 'ينعدم f\'(x) عند c ويغير إشارته من الموجب (+) إلى السالب (-).',
+                b2Title: '2. الحد الراجح',
+                b2Body: 'القيمة الكبرى محلياً هي أصغر الحدود الراجحة على التابع في المجال.',
+                b3Title: '3. فخ امتحاني شائع',
+                b3Body: 'انعدام المشتق f\'(c)=0 بدون تغير الإشارة لا يعطي قيمة حدية!',
+                keyword: '+  ──▶  0  ──▶  -'
+              }
+            },
+            {
+              id: 'u3_minima',
+              name: 'القيمة الصغرى محلياً (القاع المحلي)',
+              color: '#a855f7',
+              explanation: 'إذا غير المشتق f\'(x) إشارته عند d من السالب (-) إلى الموجب (+)، فإن m = f(d) قيمة صغرى محلياً للتابع.',
+              role: 'تحدد أدنى نقطة محلية (القاع) وتستخدم لإثبات المتراجحات (مثل إثبات أن f(x) ≥ m لكل x في المجال).',
+              tip: 'عند تنظيم جدول التغيرات، لا تنسَ استبعاد القيم التي تعدم المقام (وضع خطين متوازيين) والتأكد من أن جذور f\'(x)=0 تنتمي فعلاً للمجال I المعطى!',
+              quizClue: 'انقر على القاع البنفسجي المحلي الذي يغير عنده المشتق إشارته من (-) إلى (+).',
+              camPos: [1.8, 0.2, 4.6],
+              camTarget: [1.41, -1.41, 0],
+              wb: {
+                center: 'القيمة الصغرى محلياً',
+                b1Title: '1. شرط المشتق',
+                b1Body: 'ينعدم f\'(x) عند d ويغير إشارته من السالب (-) إلى الموجب (+).',
+                b2Title: '2. الحد القاصر',
+                b2Body: 'القيمة الصغرى محلياً هي أكبر الحدود القاصرة عن التابع.',
+                b3Title: '3. تطبيق مهم',
+                b3Body: 'لإثبات f(x) > g(x) ندرس أصغر قيمة للفرق d(x) = f(x) - g(x).',
+                keyword: '-  ──▶  0  ──▶  +'
+              }
+            },
+            {
+              id: 'u3_monotonicity',
+              name: 'مناطق الاطراد ومنحني المشتق f\'(x)',
+              color: '#22c55e',
+              explanation: 'إذا كان f\'(x) > 0 تماماً على I كان f متزايداً تماماً؛ وإذا كان f\'(x) < 0 كان متناقصاً تماماً؛ وإذا كان f\'(x) = 0 دوماً كان f ثابتاً.',
+              role: 'يربط بين الرسم البياني للتابع f ورسم مشتقه f\': أينما كان f متزايداً يقع خط f\' فوق محور الفواصل!',
+              tip: 'عند مطابقة رسم التابع مع رسم مشتقه (تدريب صفحة 83)، لا تخلط بين إشارة f(x) وإشارة f\'(x): صعود المنحني f يعني أن قيمة y لمنحني f\' موجبة (فوق محور السينات).',
+              quizClue: 'انقر على أجزاء المنحني الملونة بالأخضر والأحمر التي توضح فترات التزايد والتناقص وعلاقتها بـ f\'(x).',
+              camPos: [0.0, 2.0, 6.8],
+              camTarget: [0.0, 0.0, 0],
+              wb: {
+                center: 'إشارة المشتق واطراد التابع',
+                b1Title: '1. التزايد التام',
+                b1Body: 'f\'(x) > 0 ⟹ التابع متزايد تماماً ومنحني f\' يقع فوق محور xx\'.',
+                b2Title: '2. التناقص التام',
+                b2Body: 'f\'(x) < 0 ⟹ التابع متناقص تماماً ومنحني f\' يقع تحت محور xx\'.',
+                b3Title: '3. التابع الثابت',
+                b3Body: 'إذا انعدم المشتق f\'(x) = 0 على كامل المجال I فإن f ثابت عليه.',
+                keyword: "صعود f  ⟺  f'(x) > 0"
+              }
+            },
+            {
+              id: 'u3_unique_root',
+              name: 'مبرهنة الحل الوحيد (f(x) = 0)',
+              color: '#06b6d4',
+              explanation: 'إذا كان f تابعاً اشتقاقياً ومطرداً تماماً على المجال [a, b] وكانت إشارتا f(a) و f(b) متعاكستين (أي f(a)·f(b) < 0)، فإن للمعادلة f(x) = 0 حلاً وحيداً في ]a, b[.',
+              role: 'تثبت وجود ووحدانية حل لمعادلات يصعب حلها جبرياً (مثل معادلات الدرجة الثالثة في تمارين النوطة).',
+              tip: 'يجب ذكر الشروط الثلاثة كاملة في ورقة الامتحان لتأخذ العلامة التامة: (1) اشتقاقي على [a,b]، (2) مطرد تماماً على [a,b]، (3) f(a) و f(b) من إشارتين مختلفتين.',
+              quizClue: 'انقر على الحلقة السماوية المضيئة عند تقاطع المنحني مع محور الفواصل التي تمثل مبرهنة الحل الوحيد.',
+              camPos: [2.8, 1.4, 4.4],
+              camTarget: [2.45, 0.0, 0],
+              wb: {
+                center: 'مبرهنة الحل الوحيد',
+                b1Title: '1. الشرط الأول والثاني',
+                b1Body: 'التابع f اشتقاقي ومطرد تماماً على المجال المغلق [a, b].',
+                b2Title: '2. الشرط الثالث',
+                b2Body: 'f(a) · f(b) < 0 أي أن لهما إشارتين متعاكستين.',
+                b3Title: '3. مثال من النوطة',
+                b3Body: 'f(x)=x³-3x²+4x-1 على [0,1]: f(0)=-1 و f(1)=1 و f\'>0 ⟹ حل وحيد.',
+                keyword: 'مطرد تماماً + f(a)·f(b) < 0'
+              }
+            },
+            {
+              id: 'u3_opt_cylinder',
+              name: 'أكبر أسطوانة داخل مخروط (مسألة استمثال)',
+              color: '#14b8a6',
+              explanation: 'نشاط صفحة 88 من النوطة: مخروط دوراني ارتفاعه H=24 ونصف قطره R=8، نريد وضع أسطوانة داخله بأكبر حجم ممكن V = πr²h.',
+              role: 'نموذج عملي تطبيقي لاستخدام الاشتقاق في الهندسة الفراغية: نربط h بدلالة r من تشابه المثلثات (h = 24 - 3r)، ثم نشتق V(r) ونعدمه.',
+              tip: 'بعد حل V\'(r) = 0 نجد حلين r = 0 و r = 16/3؛ انتبه لرفض r = 0 لأنه لا ينتمي لمجال تعريف نصف القطر ]0, 8[، ولا تنسَ حساب الارتفاع h = 8 أخيراً!',
+              quizClue: 'انقر على المجسم الهندسي الذي يحتوي أسطوانة فيروزية داخل مخروط زجاجي لإيجاد الحجم الأعظمي.',
+              camPos: [5.4, 2.2, 4.6],
+              camTarget: [4.6, 1.0, 0],
+              wb: {
+                center: 'أكبر أسطوانة داخل مخروط',
+                b1Title: '1. تشابه المثلثات',
+                b1Body: 'من التشابه: (24 - h)/24 = x/8 ⟹ h = 24 - 3x.',
+                b2Title: '2. تابع الحجم V(x)',
+                b2Body: 'V(x) = πx²(24 - 3x) = 3π(8x² - x³) على المجال ]0, 8[.',
+                b3Title: '3. القيمة العظمى',
+                b3Body: 'V\'(x) = 0 ⟹ x = 16/3 cm (نرفض 0) وعندها h = 8 cm.',
+                keyword: 'r = 16/3 cm , h = 8 cm'
+              }
+            },
+            {
+              id: 'u3_opt_sphere_cone',
+              name: 'أصغر مخروط يحيط بكرة (مسألة استمثال)',
+              color: '#ec4899',
+              explanation: 'نشاط صفحة 88 (القسم 2): كرة نصف قطرها r موضوعة داخل مخروط دوراني نريد أن يكون حجمه أصغر ما يمكن.',
+              role: 'يوضح كيفية تحويل مسألة فراغية لتابع كسري V(x) = (1/3)πr² · (x+r)²/(x-r) ثم إيجاد قيمته الصغرى بالاشتقاق عند x = 3r.',
+              tip: 'لاحظ أن x هي المسافة من رأس المخروط لمركز الكرة، لذا ارتفاع المخروط الكلي هو h = x + r = 3r + r = 4r، ونصف قطر القاعدة R = √2·r!',
+              quizClue: 'انقر على المجسم الهندسي الذي يمثل كرة مضيئة داخل أصغر مخروط دوراني يحيط بها.',
+              camPos: [-5.4, 2.2, 4.6],
+              camTarget: [-4.6, 1.0, 0],
+              wb: {
+                center: 'أصغر مخروط يحيط بكرة',
+                b1Title: '1. من المثلث القائم',
+                b1Body: 'tan(A/2) = r / √(x² - r²) = R / (x + r).',
+                b2Title: '2. تابع الحجم V(x)',
+                b2Body: 'V(x) = (1/3)πr² · (x + r)² / (x - r) من أجل x > r.',
+                b3Title: '3. النتيجة المثلى',
+                b3Body: 'ينعدم المشتق عند x = 3r ⟹ الارتفاع h = 4r ونصف القطر R = √2·r.',
+                keyword: 'h = 4r  ,  R = √2 r'
+              }
+            }
+          ]
+        }
+      };
+
+      // =========================================================
+      // 2. إعداد المشهد ثلاثي الأبعاد (Three.js r128)
+      // =========================================================
+      const container = document.getElementById('viewport-container');
+      const canvas = document.getElementById('three-canvas');
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x0a101f, 0.026);
+
+      const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.minDistance = 2.4;
+      controls.maxDistance = 20;
+
+      // إضاءة استوديو ناعمة
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.72));
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.25);
+      keyLight.position.set(6, 10, 8);
+      scene.add(keyLight);
+      const fillLight = new THREE.DirectionalLight(0x60a5fa, 0.55);
+      fillLight.position.set(-7, 4, -6);
+      scene.add(fillLight);
+
+      // مجموعة المشهد الحالي لكل وحدة (تُمسح وتُعاد بناؤها بنظافة عند تبديل الوحدة)
+      const unitRootGroup = new THREE.Group();
+      scene.add(unitRootGroup);
+
+      let partGroups = {};
+      let interactiveMeshes = [];
+      let currentUnitId = 1;
+      let currentMode = 'explore'; // 'explore' | 'quiz'
+      let selectedPartId = null;
+      let hoveredPartId = null;
+
+      // حركة الكاميرا السلسة
+      let isCamAnimating = false;
+      const camGoalPos = new THREE.Vector3();
+      const camGoalTarget = new THREE.Vector3();
+
+      controls.addEventListener('start', function () {
+        isCamAnimating = false;
+      });
+
+      function focusCamera(posArr, targetArr) {
+        camGoalPos.set(posArr[0], posArr[1], posArr[2]);
+        camGoalTarget.set(targetArr[0], targetArr[1], targetArr[2]);
+        isCamAnimating = true;
+      }
+
+      function resetCamera() {
+        const def = UNITS[currentUnitId].defaultCam;
+        focusCamera(def.pos, def.target);
+      }
+
+      // دوال مساعدة لبناء المجسمات والمواد
+      function makeMat(hex, opts) {
+        opts = opts || {};
+        return new THREE.MeshStandardMaterial({
+          color: new THREE.Color(hex),
+          emissive: new THREE.Color(hex),
+          emissiveIntensity: opts.emissiveIntensity !== undefined ? opts.emissiveIntensity : 0.24,
+          roughness: opts.roughness !== undefined ? opts.roughness : 0.28,
+          metalness: opts.metalness !== undefined ? opts.metalness : 0.2,
+          transparent: !!opts.transparent,
+          opacity: opts.opacity !== undefined ? opts.opacity : 1.0,
+          side: opts.side || THREE.FrontSide
+        });
+      }
+
+      function registerMesh(mesh, partId) {
+        mesh.userData.partId = partId;
+        interactiveMeshes.push(mesh);
+        return mesh;
+      }
+
+      // إضافة أنبوب منحني + أنبوب غير مرئي أسمك قليلاً لتسهيل النقر (Raycasting)
+      function addCurveWithHitTube(group, points, radius, colorHex, partId) {
+        const curve = new THREE.CatmullRomCurve3(points);
+        const visibleMesh = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, 64, radius, 14, false),
+          makeMat(colorHex, { emissiveIntensity: 0.34 })
+        );
+        group.add(registerMesh(visibleMesh, partId));
+
+        const hitMesh = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, 32, radius * 2.5, 8, false),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        group.add(registerMesh(hitMesh, partId));
+      }
+
+      // إنشاء تسمية محاور X / Y / Z باستخدام Canvas Sprite
+      function makeAxisLabel(text, color) {
+        const c = document.createElement('canvas');
+        c.width = 64;
+        c.height = 64;
+        const ctx = c.getContext('2d');
+        ctx.font = 'bold 40px Cairo, sans-serif';
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, 32, 34);
+        const tex = new THREE.CanvasTexture(c);
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+        sprite.scale.set(0.55, 0.55, 1);
+        return sprite;
+      }
+
+      // إضافة الأرضية الشبكية والمحاور الثلاثية المشتركة لكل وحدة
+      function addCommonGridAndAxes(parent) {
+        const grid = new THREE.GridHelper(14, 28, 0x334155, 0x1e293b);
+        grid.position.y = -2.0;
+        grid.material.opacity = 0.45;
+        grid.material.transparent = true;
+        parent.add(grid);
+
+        const axisMat = new THREE.MeshStandardMaterial({ color: 0x64748b, emissive: 0x334155, emissiveIntensity: 0.25 });
+        // X axis
+        const xCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 8.2, 12), axisMat);
+        xCyl.rotation.z = Math.PI / 2;
+        parent.add(xCyl);
+        const xCone = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 12), axisMat);
+        xCone.rotation.z = -Math.PI / 2;
+        xCone.position.set(4.15, 0, 0);
+        parent.add(xCone);
+        const xLbl = makeAxisLabel('X', '#94a3b8');
+        xLbl.position.set(4.55, 0.1, 0);
+        parent.add(xLbl);
+
+        // Y axis
+        const yCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 6.0, 12), axisMat);
+        yCyl.position.y = 0.5;
+        parent.add(yCyl);
+        const yCone = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 12), axisMat);
+        yCone.position.set(0, 3.55, 0);
+        parent.add(yCone);
+        const yLbl = makeAxisLabel('Y', '#94a3b8');
+        yLbl.position.set(0.25, 3.8, 0);
+        parent.add(yLbl);
+      }
+
+      // تنظيف الذاكرة عند تبديل الوحدة
+      function clearCurrentUnitScene() {
+        while (unitRootGroup.children.length > 0) {
+          const child = unitRootGroup.children[0];
+          unitRootGroup.remove(child);
+          child.traverse(function (obj) {
+            if (obj.geometry) obj.geometry.dispose();
+            if (obj.material) {
+              if (Array.isArray(obj.material)) obj.material.forEach(function (m) { m.dispose(); });
+              else {
+                if (obj.material.map) obj.material.map.dispose();
+                obj.material.dispose();
+              }
+            }
+          });
+        }
+        partGroups = {};
+        interactiveMeshes = [];
+      }
+
+      // =========================================================
+      // 3. بناء مجسمات كل وحدة على حدة
+      // =========================================================
+      function buildUnit1Scene() {
+        addCommonGridAndAxes(unitRootGroup);
+
+        // 1. القطع المكافئ (تابع زوجي)
+        {
+          const g = new THREE.Group();
+          const pts = [];
+          for (let i = -36; i <= 36; i++) {
+            const x = i * 0.1;
+            pts.push(new THREE.Vector3(x, 0.25 * x * x - 1.5, 0));
+          }
+          addCurveWithHitTube(g, pts, 0.065, '#3b82f6', 'u1_parabola');
+
+          // نقطتا التناظر (-2, -0.5) و (2, -0.5)
+          const pMat = makeMat('#60a5fa', { emissiveIntensity: 0.55 });
+          const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 18), pMat);
+          s1.position.set(-2, -0.5, 0);
+          g.add(registerMesh(s1, 'u1_parabola'));
+          const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 18), pMat);
+          s2.position.set(2, -0.5, 0);
+          g.add(registerMesh(s2, 'u1_parabola'));
+
+          for (let k = -1.6; k <= 1.6; k += 0.4) {
+            const dash = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.03), pMat);
+            dash.position.set(k, -0.5, 0);
+            g.add(registerMesh(dash, 'u1_parabola'));
+          }
+          unitRootGroup.add(g);
+          partGroups['u1_parabola'] = g;
+        }
+
+        // 2. القطع الزائد (تابع فردي)
+        {
+          const g = new THREE.Group();
+          const ptsPos = [];
+          const ptsNeg = [];
+          for (let i = 6; i <= 36; i++) {
+            const x = i * 0.1;
+            ptsPos.push(new THREE.Vector3(x, Math.min(2.8, 1.4 / x), 0.35));
+            ptsNeg.push(new THREE.Vector3(-x, Math.max(-2.0, -1.4 / x), 0.35));
+          }
+          addCurveWithHitTube(g, ptsPos, 0.06, '#f97316', 'u1_hyperbola');
+          addCurveWithHitTube(g, ptsNeg, 0.06, '#f97316', 'u1_hyperbola');
+
+          // مستوي مقارب شاقولي ممنوع عند x = 0
+          const asym = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.12, 4.4),
+            makeMat('#fb923c', { transparent: true, opacity: 0.25, side: THREE.DoubleSide })
+          );
+          asym.position.set(0, 0.4, 0.35);
+          g.add(registerMesh(asym, 'u1_hyperbola'));
+          unitRootGroup.add(g);
+          partGroups['u1_hyperbola'] = g;
+        }
+
+        // 3. محور التناظر (x = 1.5)
+        {
+          const g = new THREE.Group();
+          const plane = new THREE.Mesh(
+            new THREE.BoxGeometry(0.05, 3.6, 1.6),
+            makeMat('#10b981', { transparent: true, opacity: 0.28, emissiveIntensity: 0.3 })
+          );
+          plane.position.set(1.5, 0.4, 0);
+          g.add(registerMesh(plane, 'u1_sym_axis'));
+
+          const frame = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 3.8, 12), makeMat('#10b981', { emissiveIntensity: 0.5 }));
+          frame.position.set(1.5, 0.4, 0.8);
+          g.add(registerMesh(frame, 'u1_sym_axis'));
+
+          const dotMat = makeMat('#34d399', { emissiveIntensity: 0.6 });
+          const d1 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), dotMat);
+          d1.position.set(0.8, 1.2, 0.5);
+          const d2 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), dotMat);
+          d2.position.set(2.2, 1.2, 0.5);
+          g.add(registerMesh(d1, 'u1_sym_axis'), registerMesh(d2, 'u1_sym_axis'));
+
+          unitRootGroup.add(g);
+          partGroups['u1_sym_axis'] = g;
+        }
+
+        // 4. مركز التناظر A(-1.5, 0.8, 0) وسحب المحاور
+        {
+          const g = new THREE.Group();
+          const goldMat = makeMat('#eab308', { emissiveIntensity: 0.5, metalness: 0.35 });
+          const centerSphere = new THREE.Mesh(new THREE.SphereGeometry(0.18, 22, 22), goldMat);
+          centerSphere.position.set(-1.5, 0.8, 0);
+          g.add(registerMesh(centerSphere, 'u1_sym_center'));
+
+          const xBar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.8, 12), goldMat);
+          xBar.rotation.z = Math.PI / 2;
+          xBar.position.set(-1.5, 0.8, 0);
+          const yBar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.8, 12), goldMat);
+          yBar.position.set(-1.5, 0.8, 0);
+          g.add(registerMesh(xBar, 'u1_sym_center'), registerMesh(yBar, 'u1_sym_center'));
+
+          unitRootGroup.add(g);
+          partGroups['u1_sym_center'] = g;
+        }
+
+        // 5. التابع الدوري sin(x)
+        {
+          const g = new THREE.Group();
+          const pts = [];
+          for (let i = -32; i <= 32; i++) {
+            const x = i * 0.12;
+            pts.push(new THREE.Vector3(x, Math.sin(x * 1.4) * 0.75 - 0.5, -1.5));
+          }
+          addCurveWithHitTube(g, pts, 0.06, '#06b6d4', 'u1_sine');
+          unitRootGroup.add(g);
+          partGroups['u1_sine'] = g;
+        }
+
+        // 6. آلة تركيب التوابع (g ∘ f)
+        {
+          const g = new THREE.Group();
+          const purpMat = makeMat('#a855f7', { emissiveIntensity: 0.42 });
+          const positions = [-2.2, 0, 2.2];
+          positions.forEach(function (px) {
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.065, 14, 28), purpMat.clone());
+            ring.position.set(px, 2.2, -1.8);
+            g.add(registerMesh(ring, 'u1_composition'));
+          });
+          const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.4, 14), makeMat('#d946ef', { emissiveIntensity: 0.45 }));
+          pipe.rotation.z = Math.PI / 2;
+          pipe.position.set(0, 2.2, -1.8);
+          g.add(registerMesh(pipe, 'u1_composition'));
+
+          unitRootGroup.add(g);
+          partGroups['u1_composition'] = g;
+        }
+      }
+
+      function buildUnit2Scene() {
+        addCommonGridAndAxes(unitRootGroup);
+        // الدالة المستخدمة: f(x) = 0.45 * x^2 - 0.6
+        function f2(x) { return 0.45 * x * x - 0.6; }
+        function df2(x) { return 0.9 * x; }
+
+        const a = 1.5;
+        const fa = f2(a);
+        const slope = df2(a);
+
+        // 1. المنحني الاشتقاقي Cf
+        {
+          const g = new THREE.Group();
+          const pts = [];
+          for (let i = -26; i <= 29; i++) {
+            const x = i * 0.1;
+            pts.push(new THREE.Vector3(x, f2(x), 0));
+          }
+          addCurveWithHitTube(g, pts, 0.065, '#3b82f6', 'u2_curve');
+          unitRootGroup.add(g);
+          partGroups['u2_curve'] = g;
+        }
+
+        // 2. المستقيم القاطع AB (معدل التغير g(h))
+        {
+          const g = new THREE.Group();
+          const b = 2.45;
+          const fb = f2(b);
+          const p1 = new THREE.Vector3(a - 0.5, fa - 0.5 * ((fb - fa) / (b - a)), 0.18);
+          const p2 = new THREE.Vector3(b + 0.4, fb + 0.4 * ((fb - fa) / (b - a)), 0.18);
+          addCurveWithHitTube(g, [p1, p2], 0.045, '#f59e0b', 'u2_secant');
+
+          const dotMat = makeMat('#fbbf24', { emissiveIntensity: 0.55 });
+          const sA = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), dotMat);
+          sA.position.set(a, fa, 0.18);
+          const sB = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), dotMat);
+          sB.position.set(b, fb, 0.18);
+          g.add(registerMesh(sA, 'u2_secant'), registerMesh(sB, 'u2_secant'));
+
+          unitRootGroup.add(g);
+          partGroups['u2_secant'] = g;
+        }
+
+        // 3. المستقيم المماس T عند A
+        {
+          const g = new THREE.Group();
+          const p1 = new THREE.Vector3(0.0, fa + slope * (0.0 - a), 0.06);
+          const p2 = new THREE.Vector3(2.9, fa + slope * (2.9 - a), 0.06);
+          addCurveWithHitTube(g, [p1, p2], 0.055, '#10b981', 'u2_tangent');
+
+          const contact = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 18), makeMat('#34d399', { emissiveIntensity: 0.6 }));
+          contact.position.set(a, fa, 0.06);
+          g.add(registerMesh(contact, 'u2_tangent'));
+
+          unitRootGroup.add(g);
+          partGroups['u2_tangent'] = g;
+        }
+
+        // 4. التقريب التآلفي وخطأ التقريب MP عند x = 2.35
+        {
+          const g = new THREE.Group();
+          const xq = 2.35;
+          const yCurve = f2(xq);
+          const yTan = fa + slope * (xq - a);
+          const errH = Math.abs(yCurve - yTan);
+          const redMat = makeMat('#f43f5e', { emissiveIntensity: 0.55 });
+
+          const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, Math.max(0.15, errH), 14), redMat);
+          bar.position.set(xq, (yCurve + yTan) / 2, 0.1);
+          g.add(registerMesh(bar, 'u2_approx'));
+
+          const sM = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), redMat);
+          sM.position.set(xq, yCurve, 0.1);
+          const sP = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), redMat);
+          sP.position.set(xq, yTan, 0.1);
+          g.add(registerMesh(sM, 'u2_approx'), registerMesh(sP, 'u2_approx'));
+
+          unitRootGroup.add(g);
+          partGroups['u2_approx'] = g;
+        }
+
+        // 5. الإنشاء الهندسي (H و I على محور التراتيب)
+        {
+          const g = new THREE.Group();
+          const yIntercept = fa - slope * a; // I
+          const purpMat = makeMat('#a855f7', { emissiveIntensity: 0.55 });
+
+          const sH = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 18), purpMat);
+          sH.position.set(0, fa, 0);
+          const sI = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 18), purpMat);
+          sI.position.set(0, yIntercept, 0);
+          g.add(registerMesh(sH, 'u2_construction'), registerMesh(sI, 'u2_construction'));
+
+          addCurveWithHitTube(g, [new THREE.Vector3(a, fa, 0), new THREE.Vector3(0, fa, 0)], 0.032, '#a855f7', 'u2_construction');
+          unitRootGroup.add(g);
+          partGroups['u2_construction'] = g;
+        }
+
+        // 6. الوضع النسبي f(x) - yT (ستارة سماوية بين المنحني والمماس)
+        {
+          const g = new THREE.Group();
+          const shape = new THREE.Shape();
+          const xStart = -0.8;
+          const xEnd = 2.6;
+          shape.moveTo(xStart, f2(xStart));
+          for (let i = 0; i <= 36; i++) {
+            const x = xStart + (xEnd - xStart) * (i / 36);
+            shape.lineTo(x, f2(x));
+          }
+          for (let i = 36; i >= 0; i--) {
+            const x = xStart + (xEnd - xStart) * (i / 36);
+            shape.lineTo(x, fa + slope * (x - a));
+          }
+          shape.closePath();
+
+          const ribbon = new THREE.Mesh(
+            new THREE.ShapeGeometry(shape),
+            makeMat('#06b6d4', { transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+          );
+          ribbon.position.z = -0.04;
+          g.add(registerMesh(ribbon, 'u2_relpos'));
+
+          unitRootGroup.add(g);
+          partGroups['u2_relpos'] = g;
+        }
+      }
+
+      function buildUnit3Scene() {
+        addCommonGridAndAxes(unitRootGroup);
+        // الدالة التكعيبية: f3(x) = 0.25*x^3 - 1.5*x  (قمة عند -1.414، قاع عند +1.414، جذر عند 2.45)
+        function f3(x) { return 0.25 * x * x * x - 1.5 * x; }
+        function df3(x) { return 0.75 * x * x - 1.5; }
+
+        const xMax = -Math.sqrt(2);
+        const yMax = f3(xMax);
+        const xMin = Math.sqrt(2);
+        const yMin = f3(xMin);
+
+        // 1. القيمة الكبرى محلياً
+        {
+          const g = new THREE.Group();
+          const goldMat = makeMat('#f59e0b', { emissiveIntensity: 0.55, metalness: 0.35 });
+          const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.18, 22, 22), goldMat);
+          sphere.position.set(xMax, yMax, 0);
+          g.add(registerMesh(sphere, 'u3_maxima'));
+
+          const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.5, 14), goldMat);
+          bar.rotation.z = Math.PI / 2;
+          bar.position.set(xMax, yMax + 0.04, 0.1);
+          g.add(registerMesh(bar, 'u3_maxima'));
+
+          unitRootGroup.add(g);
+          partGroups['u3_maxima'] = g;
+        }
+
+        // 2. القيمة الصغرى محلياً
+        {
+          const g = new THREE.Group();
+          const purpMat = makeMat('#a855f7', { emissiveIntensity: 0.55, metalness: 0.3 });
+          const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.18, 22, 22), purpMat);
+          sphere.position.set(xMin, yMin, 0);
+          g.add(registerMesh(sphere, 'u3_minima'));
+
+          const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.5, 14), purpMat);
+          bar.rotation.z = Math.PI / 2;
+          bar.position.set(xMin, yMin - 0.04, 0.1);
+          g.add(registerMesh(bar, 'u3_minima'));
+
+          unitRootGroup.add(g);
+          partGroups['u3_minima'] = g;
+        }
+
+        // 3. مناطق الاطراد + منحني المشتق f'(x)
+        {
+          const g = new THREE.Group();
+          function seg(xs, xe, col) {
+            const pts = [];
+            for (let i = 0; i <= 28; i++) {
+              const x = xs + (xe - xs) * (i / 28);
+              pts.push(new THREE.Vector3(x, f3(x), 0));
+            }
+            addCurveWithHitTube(g, pts, 0.065, col, 'u3_monotonicity');
+          }
+          seg(-2.75, xMax, '#22c55e'); // متزايد
+          seg(xMax, xMin, '#ef4444');  // متناقص
+          seg(xMin, 2.75, '#22c55e');  // متزايد
+
+          // منحني المشتق f'(x) في الخلفية
+          const dPts = [];
+          for (let i = -24; i <= 24; i++) {
+            const x = i * 0.1;
+            dPts.push(new THREE.Vector3(x, df3(x) * 0.5, -1.1));
+          }
+          addCurveWithHitTube(g, dPts, 0.036, '#38bdf8', 'u3_monotonicity');
+
+          unitRootGroup.add(g);
+          partGroups['u3_monotonicity'] = g;
+        }
+
+        // 4. مبرهنة الحل الوحيد عند x = sqrt(6) ≈ 2.45
+        {
+          const g = new THREE.Group();
+          const rootX = Math.sqrt(6);
+          const cyanMat = makeMat('#06b6d4', { emissiveIntensity: 0.6 });
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 14, 28), cyanMat);
+          ring.position.set(rootX, 0, 0);
+          g.add(registerMesh(ring, 'u3_unique_root'));
+
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), cyanMat);
+          dot.position.set(rootX, 0, 0);
+          g.add(registerMesh(dot, 'u3_unique_root'));
+
+          unitRootGroup.add(g);
+          partGroups['u3_unique_root'] = g;
+        }
+
+        // 5. أكبر أسطوانة داخل مخروط (يمين)
+        {
+          const g = new THREE.Group();
+          const px = 4.6;
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.15, 0.14, 28), makeMat('#334155', { emissiveIntensity: 0.15 }));
+          base.position.set(px, -1.93, 0);
+          g.add(registerMesh(base, 'u3_opt_cylinder'));
+
+          const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.9, 28), makeMat('#14b8a6', { emissiveIntensity: 0.42 }));
+          cyl.position.set(px, -1.41, 0);
+          g.add(registerMesh(cyl, 'u3_opt_cylinder'));
+
+          const cone = new THREE.Mesh(
+            new THREE.ConeGeometry(0.85, 2.7, 28),
+            makeMat('#5eead4', { transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+          );
+          cone.position.set(px, -0.51, 0);
+          g.add(registerMesh(cone, 'u3_opt_cylinder'));
+
+          const wire = new THREE.LineSegments(
+            new THREE.WireframeGeometry(new THREE.ConeGeometry(0.85, 2.7, 14)),
+            new THREE.LineBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.5 })
+          );
+          wire.position.copy(cone.position);
+          g.add(wire);
+
+          unitRootGroup.add(g);
+          partGroups['u3_opt_cylinder'] = g;
+        }
+
+        // 6. أصغر مخروط يحيط بكرة (يسار)
+        {
+          const g = new THREE.Group();
+          const px = -4.6;
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.15, 0.14, 28), makeMat('#334155', { emissiveIntensity: 0.15 }));
+          base.position.set(px, -1.93, 0);
+          g.add(registerMesh(base, 'u3_opt_sphere_cone'));
+
+          const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.62, 26, 26), makeMat('#f472b6', { emissiveIntensity: 0.45, roughness: 0.2 }));
+          sphere.position.set(px, -1.24, 0);
+          g.add(registerMesh(sphere, 'u3_opt_sphere_cone'));
+
+          const cone = new THREE.Mesh(
+            new THREE.ConeGeometry(0.88, 2.48, 28),
+            makeMat('#fbcfe8', { transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+          );
+          cone.position.set(px, -0.62, 0);
+          g.add(registerMesh(cone, 'u3_opt_sphere_cone'));
+
+          const wire = new THREE.LineSegments(
+            new THREE.WireframeGeometry(new THREE.ConeGeometry(0.88, 2.48, 14)),
+            new THREE.LineBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.5 })
+          );
+          wire.position.copy(cone.position);
+          g.add(wire);
+
+          unitRootGroup.add(g);
+          partGroups['u3_opt_sphere_cone'] = g;
+        }
+      }
+
+      // تحميل وحدة معينة
+      function loadUnit(unitId) {
+        closeWhiteboard();
+        currentUnitId = unitId;
+        clearCurrentUnitScene();
+
+        if (unitId === 1) buildUnit1Scene();
+        else if (unitId === 2) buildUnit2Scene();
+        else buildUnit3Scene();
+
+        document.querySelectorAll('.unit-btn').forEach(function (btn) {
+          btn.classList.toggle('active', Number(btn.getAttribute('data-unit')) === unitId);
+        });
+        document.getElementById('panel-unit-label').textContent = UNITS[unitId].title;
+
+        selectedPartId = UNITS[unitId].parts[0].id;
+        resetCamera();
+
+        if (currentMode === 'quiz') {
+          startQuiz();
+        } else {
+          renderSidePanel();
+        }
+      }
+
+      function getPartById(partId) {
+        const list = UNITS[currentUnitId].parts;
+        for (let i = 0; i < list.length; i++) {
+          if (list[i].id === partId) return list[i];
+        }
+        return list[0];
+      }
+
+      // =========================================================
+      // 4. اللوحة الجانبية (وضع الاستكشاف + وضع الاختبار)
+      // =========================================================
+      const panelContent = document.getElementById('panel-content');
+      const panelModeTitle = document.getElementById('panel-mode-title');
+
+      let quizOrder = [];
+      let quizIdx = 0;
+      let quizScore = 0;
+      let quizAnswered = false;
+      let quizDone = false;
+
+      function shuffle(arr) {
+        const a = arr.slice();
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const t = a[i]; a[i] = a[j]; a[j] = t;
+        }
+        return a;
+      }
+
+      function startQuiz() {
+        quizOrder = shuffle(UNITS[currentUnitId].parts.map(function (p) { return p.id; }));
+        quizIdx = 0;
+        quizScore = 0;
+        quizAnswered = false;
+        quizDone = false;
+        selectedPartId = null;
+        resetCamera();
+        renderSidePanel();
+      }
+
+      function renderSidePanel() {
+        const unitParts = UNITS[currentUnitId].parts;
+        if (currentMode === 'explore') {
+          panelModeTitle.textContent = 'بطاقة الدراسة التفاعلية';
+          const part = getPartById(selectedPartId);
+
+          panelContent.innerHTML =
+            '<div class="study-card">' +
+              '<div class="part-badge">' +
+                '<span class="part-color-swatch" style="background:' + part.color + '; color:' + part.color + ';"></span>' +
+                '<span>' + part.name + '</span>' +
+              '</div>' +
+              '<div class="info-section">' +
+                '<div class="info-label">📘 ما هو وكيف يعمل؟</div>' +
+                '<p class="info-text">' + part.explanation + '</p>' +
+              '</div>' +
+              '<div class="info-section">' +
+                '<div class="info-label">⚙️ دوره في الوحدة</div>' +
+                '<p class="info-text">' + part.role + '</p>' +
+              '</div>' +
+              '<div class="tip-box">' +
+                '<div class="info-label">💡 فخ امتحاني / نصيحة للحفظ</div>' +
+                '<p class="info-text">' + part.tip + '</p>' +
+              '</div>' +
+              '<button type="button" id="btn-open-wb-card" class="launch-wb-btn">🎓 اشرح لي على السبورة (صوت ورسم)</button>' +
+            '</div>' +
+            '<div class="quick-list-title">مكونات الوحدة الحالية (' + unitParts.length + ' أجزاء):</div>' +
+            '<div class="quick-list">' +
+              unitParts.map(function (item) {
+                return '<button type="button" class="quick-item ' + (item.id === part.id ? 'active' : '') + '" data-part-id="' + item.id + '">' +
+                  '<span class="quick-dot" style="background:' + item.color + ';"></span>' +
+                  '<span>' + item.name + '</span>' +
+                '</button>';
+              }).join('') +
+            '</div>';
+
+          document.getElementById('btn-open-wb-card').addEventListener('click', function () {
+            openWhiteboard(part.id);
+          });
+
+          panelContent.querySelectorAll('.quick-item').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              const id = btn.getAttribute('data-part-id');
+              selectPartInExplore(id, false);
+            });
+          });
+        } else {
+          panelModeTitle.textContent = 'وضع الاختبار التفاعلي';
+          if (quizDone) {
+            panelContent.innerHTML =
+              '<div class="study-card" style="text-align:center; align-items:center;">' +
+                '<div class="info-label">🏆 انتهى اختبار الوحدة</div>' +
+                '<div style="font-size:1.9rem; font-weight:900; color:#38bdf8;">' + quizScore + ' / ' + quizOrder.length + '</div>' +
+                '<p class="info-text">أحسنت! يمكنك إعادة الاختبار أو الانتقال إلى وحدة أخرى.</p>' +
+                '<button type="button" id="btn-quiz-restart" class="primary-btn" style="width:100%;">إعادة الاختبار</button>' +
+              '</div>';
+            document.getElementById('btn-quiz-restart').addEventListener('click', startQuiz);
+            return;
+          }
+
+          const target = getPartById(quizOrder[quizIdx]);
+          const pct = (quizIdx / quizOrder.length) * 100;
+
+          panelContent.innerHTML =
+            '<div class="quiz-box">' +
+              '<div class="quiz-stats">' +
+                '<span>السؤال ' + (quizIdx + 1) + ' من ' + quizOrder.length + '</span>' +
+                '<span class="score-pill">النتيجة: ' + quizScore + ' / ' + quizOrder.length + '</span>' +
+              '</div>' +
+              '<div class="progress-track"><div class="progress-fill" style="width:' + pct + '%;"></div></div>' +
+              '<div class="quiz-question-card">' +
+                '<div class="info-label">🎯 المطلوب:</div>' +
+                '<div class="quiz-question-text">' + target.quizClue + '</div>' +
+                '<div style="font-size:0.78rem; color:#94a3b8;">انقر مباشرة على المجسم الصحيح في المشهد 3D.</div>' +
+              '</div>' +
+              '<div id="quiz-feedback" class="feedback-box"></div>' +
+              '<button type="button" id="btn-quiz-next" class="primary-btn" style="display:none;">' +
+                (quizIdx === quizOrder.length - 1 ? 'عرض النتيجة النهائية' : 'السؤال التالي ◀') +
+              '</button>' +
+            '</div>';
+
+          document.getElementById('btn-quiz-next').addEventListener('click', function () {
+            quizIdx++;
+            quizAnswered = false;
+            selectedPartId = null;
+            if (quizIdx >= quizOrder.length) quizDone = true;
+            renderSidePanel();
+          });
+        }
+      }
+
+      function selectPartInExplore(partId, triggerAutoWb) {
+        const part = getPartById(partId);
+        selectedPartId = part.id;
+        focusCamera(part.camPos, part.camTarget);
+        renderSidePanel();
+
+        const autoWb = document.getElementById('chk-auto-wb').checked;
+        if (triggerAutoWb && autoWb) {
+          openWhiteboard(part.id);
+        }
+      }
+
+      function handleQuizClick(clickedId) {
+        if (quizDone || quizAnswered) return;
+        const targetId = quizOrder[quizIdx];
+        const target = getPartById(targetId);
+        const clicked = getPartById(clickedId);
+        const fb = document.getElementById('quiz-feedback');
+        const nextBtn = document.getElementById('btn-quiz-next');
+        if (!fb || !nextBtn) return;
+
+        if (clickedId === targetId) {
+          quizScore++;
+          quizAnswered = true;
+          selectedPartId = targetId;
+          focusCamera(target.camPos, target.camTarget);
+          fb.className = 'feedback-box correct';
+          fb.innerHTML = '✅ إجابة صحيحة! <strong>' + target.name + '</strong>.<br/>' + target.role;
+          nextBtn.style.display = 'block';
+          const pill = panelContent.querySelector('.score-pill');
+          if (pill) pill.textContent = 'النتيجة: ' + quizScore + ' / ' + quizOrder.length;
+        } else {
+          fb.className = 'feedback-box wrong';
+          fb.innerHTML = '❌ نقرتَ على <strong>' + clicked.name + '</strong>. حاول مجدداً!';
+        }
+      }
+
+      // =========================================================
+      // 5. محرك السبورة التفاعلية المتحركة (صوت + رسم + قلم + تظليل)
+      // =========================================================
+      const wbOverlay = document.getElementById('wb-overlay');
+      const wbTopicTitle = document.getElementById('wb-topic-title');
+      const wbVoiceOrb = document.getElementById('wb-voice-orb');
+      const wbCenterNode = document.getElementById('wb-center-node');
+      const wbArrow1 = document.getElementById('wb-arrow-1');
+      const wbArrow2 = document.getElementById('wb-arrow-2');
+      const wbArrow3 = document.getElementById('wb-arrow-3');
+      const wbBranch1 = document.getElementById('wb-branch-1');
+      const wbBranch2 = document.getElementById('wb-branch-2');
+      const wbBranch3 = document.getElementById('wb-branch-3');
+      const wbHighlightWrap = document.getElementById('wb-highlight-wrap');
+      const wbHighlightText = document.getElementById('wb-highlight-text');
+      const wbStylus = document.getElementById('wb-stylus');
+      const wbCaptionBar = document.getElementById('wb-caption-bar');
+      const wbTrapBubble = document.getElementById('wb-trap-bubble');
+      const wbBtnPlayPause = document.getElementById('wb-btn-playpause');
+      const wbBtnMute = document.getElementById('wb-btn-mute');
+      const wbBtnSpeed = document.getElementById('wb-btn-speed');
+
+      let wbPart = null;
+      let wbStep = 0;
+      let wbPlaying = false;
+      let wbMuted = false;
+      let wbRate = 1.0;
+      let wbTimer = null;
+
+      function stopSpeechSafe() {
+        try {
+          if (window.speechSynthesis) {
+            window.speechSynthesis.cancel();
+          }
+        } catch (e) {
+          // تجاهل أي خطأ في المتصفحات غير الداعمة
+        }
+        wbVoiceOrb.classList.remove('speaking');
+      }
+
+      function clearWbTimer() {
+        if (wbTimer) {
+          clearTimeout(wbTimer);
+          wbTimer = null;
+        }
+      }
+
+      function speakArabic(text, onDone) {
+        stopSpeechSafe();
+        if (wbMuted || !window.speechSynthesis) {
+          wbVoiceOrb.classList.add('speaking');
+          wbTimer = setTimeout(function () {
+            wbVoiceOrb.classList.remove('speaking');
+            if (onDone) onDone();
+          }, Math.max(2600, (text.length * 52) / wbRate));
+          return;
+        }
+
+        try {
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'ar-SA';
+          utter.rate = wbRate;
+          const voices = window.speechSynthesis.getVoices();
+          const arVoice = voices.find(function (v) { return v.lang && v.lang.toLowerCase().startsWith('ar'); });
+          if (arVoice) utter.voice = arVoice;
+
+          let finished = false;
+          function finishOnce() {
+            if (finished) return;
+            finished = true;
+            clearWbTimer();
+            wbVoiceOrb.classList.remove('speaking');
+            if (onDone) onDone();
+          }
+
+          utter.onstart = function () { wbVoiceOrb.classList.add('speaking'); };
+          utter.onend = finishOnce;
+          utter.onerror = finishOnce;
+
+          window.speechSynthesis.speak(utter);
+          // مؤقت احتياطي في حال لم يُطلق المتصفح حدث onend
+          wbTimer = setTimeout(finishOnce, Math.max(4500, (text.length * 95) / wbRate));
+        } catch (e) {
+          wbTimer = setTimeout(function () { if (onDone) onDone(); }, 3200);
+        }
+      }
+
+      function resetWhiteboardVisuals() {
+        wbCenterNode.classList.remove('visible');
+        wbArrow1.classList.remove('drawn');
+        wbArrow2.classList.remove('drawn');
+        wbArrow3.classList.remove('drawn');
+        wbBranch1.classList.remove('visible', 'active-step');
+        wbBranch2.classList.remove('visible', 'active-step');
+        wbBranch3.classList.remove('visible', 'active-step');
+        wbHighlightWrap.classList.remove('visible', 'swept');
+        wbStylus.classList.remove('active');
+        wbTrapBubble.classList.remove('show');
+      }
+
+      function getWbSteps(part) {
+        return [
+          {
+            caption: 'مرحباً! لنتعرف معاً على ' + part.wb.center + '. ' + part.explanation,
+            stylus: { top: '42%', left: '52%' }
+          },
+          {
+            caption: part.wb.b1Title + ': ' + part.wb.b1Body,
+            stylus: { top: '16%', left: '78%' }
+          },
+          {
+            caption: part.wb.b2Title + ': ' + part.wb.b2Body,
+            stylus: { top: '16%', left: '20%' }
+          },
+          {
+            caption: part.wb.b3Title + ': ' + part.wb.b3Body + ' وتذكر القاعدة الذهبية المظللة بالأصفر!',
+            stylus: { top: '86%', left: '48%' }
+          }
+        ];
+      }
+
+      function applyWhiteboardStep(stepIndex) {
+        if (!wbPart) return;
+        wbStep = stepIndex;
+        const steps = getWbSteps(wbPart);
+
+        // تحديث أزرار الخطوات
+        document.querySelectorAll('.wb-step-btn').forEach(function (b) {
+          b.classList.toggle('active', Number(b.getAttribute('data-step')) === stepIndex);
+        });
+
+        wbBranch1.classList.remove('active-step');
+        wbBranch2.classList.remove('active-step');
+        wbBranch3.classList.remove('active-step');
+
+        if (stepIndex >= 0) wbCenterNode.classList.add('visible');
+        if (stepIndex >= 1) {
+          wbArrow1.classList.add('drawn');
+          wbBranch1.classList.add('visible');
+        }
+        if (stepIndex >= 2) {
+          wbArrow2.classList.add('drawn');
+          wbBranch2.classList.add('visible');
+        }
+        if (stepIndex >= 3) {
+          wbArrow3.classList.add('drawn');
+          wbBranch3.classList.add('visible');
+          wbHighlightWrap.classList.add('visible');
+          setTimeout(function () { wbHighlightWrap.classList.add('swept'); }, 220);
+        }
+
+        if (stepIndex === 1) wbBranch1.classList.add('active-step');
+        if (stepIndex === 2) wbBranch2.classList.add('active-step');
+        if (stepIndex === 3) wbBranch3.classList.add('active-step');
+
+        // تحريك القلم التفاعلي
+        wbStylus.classList.add('active');
+        wbStylus.style.top = steps[stepIndex].stylus.top;
+        wbStylus.style.left = steps[stepIndex].stylus.left;
+
+        // تحديث الترجمة الحية
+        wbCaptionBar.textContent = steps[stepIndex].caption;
+
+        if (wbPlaying) {
+          speakArabic(steps[stepIndex].caption, function () {
+            if (!wbPlaying || !wbOverlay.classList.contains('open')) return;
+            if (wbStep < 3) {
+              applyWhiteboardStep(wbStep + 1);
+            } else {
+              wbPlaying = false;
+              wbBtnPlayPause.textContent = '▶ إعادة التشغيل';
+            }
+          });
+        }
+      }
+
+      function openWhiteboard(partId) {
+        const part = getPartById(partId);
+        wbPart = part;
+        wbTopicTitle.textContent = part.name;
+        wbCenterNode.textContent = part.wb.center;
+        document.getElementById('wb-b1-title').textContent = part.wb.b1Title;
+        document.getElementById('wb-b1-body').textContent = part.wb.b1Body;
+        document.getElementById('wb-b2-title').textContent = part.wb.b2Title;
+        document.getElementById('wb-b2-body').textContent = part.wb.b2Body;
+        document.getElementById('wb-b3-title').textContent = part.wb.b3Title;
+        document.getElementById('wb-b3-body').textContent = part.wb.b3Body;
+        wbHighlightText.textContent = part.wb.keyword;
+        wbTrapBubble.innerHTML = '⚠️ <strong>فخ امتحاني / نصيحة للحفظ:</strong> ' + part.tip;
+
+        clearWbTimer();
+        stopSpeechSafe();
+        resetWhiteboardVisuals();
+
+        wbOverlay.classList.add('open');
+        wbOverlay.setAttribute('aria-hidden', 'false');
+        wbPlaying = true;
+        wbBtnPlayPause.textContent = '⏸ إيقاف مؤقت';
+
+        setTimeout(function () {
+          applyWhiteboardStep(0);
+        }, 160);
+      }
+
+      function closeWhiteboard() {
+        clearWbTimer();
+        stopSpeechSafe();
+        wbPlaying = false;
+        wbOverlay.classList.remove('open');
+        wbOverlay.setAttribute('aria-hidden', 'true');
+      }
+
+      // أحداث أزرار السبورة
+      document.getElementById('wb-btn-close').addEventListener('click', closeWhiteboard);
+      document.getElementById('wb-btn-replay').addEventListener('click', function () {
+        if (wbPart) openWhiteboard(wbPart.id);
+      });
+
+      wbBtnPlayPause.addEventListener('click', function () {
+        if (!wbPart) return;
+        if (wbPlaying) {
+          wbPlaying = false;
+          clearWbTimer();
+          stopSpeechSafe();
+          wbBtnPlayPause.textContent = '▶ متابعة';
+        } else {
+          wbPlaying = true;
+          wbBtnPlayPause.textContent = '⏸ إيقاف مؤقت';
+          if (wbStep >= 3) {
+            resetWhiteboardVisuals();
+            applyWhiteboardStep(0);
+          } else {
+            applyWhiteboardStep(wbStep);
+          }
+        }
+      });
+
+      wbBtnMute.addEventListener('click', function () {
+        wbMuted = !wbMuted;
+        wbBtnMute.textContent = wbMuted ? '🔇' : '🔊';
+        if (wbMuted) stopSpeechSafe();
+      });
+
+      wbBtnSpeed.addEventListener('click', function () {
+        wbRate = wbRate === 1.0 ? 1.3 : 1.0;
+        wbBtnSpeed.textContent = wbRate === 1.0 ? '1x' : '1.3x';
+      });
+
+      document.getElementById('wb-btn-trap').addEventListener('click', function () {
+        wbTrapBubble.classList.toggle('show');
+      });
+
+      document.querySelectorAll('.wb-step-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          clearWbTimer();
+          stopSpeechSafe();
+          resetWhiteboardVisuals();
+          const targetStep = Number(btn.getAttribute('data-step'));
+          applyWhiteboardStep(targetStep);
+        });
+      });
+
+      document.getElementById('wb-btn-next-part').addEventListener('click', function () {
+        if (!wbPart) return;
+        const list = UNITS[currentUnitId].parts;
+        const idx = list.findIndex(function (p) { return p.id === wbPart.id; });
+        const nextPart = list[(idx + 1) % list.length];
+        selectedPartId = nextPart.id;
+        focusCamera(nextPart.camPos, nextPart.camTarget);
+        renderSidePanel();
+        openWhiteboard(nextPart.id);
+      });
+
+      // =========================================================
+      // 6. أحداث الشريط العلوي والـ Raycasting (التمرير والنقر)
+      // =========================================================
+      document.querySelectorAll('.unit-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const u = Number(btn.getAttribute('data-unit'));
+          if (u !== currentUnitId) loadUnit(u);
+        });
+      });
+
+      const btnExplore = document.getElementById('btn-explore');
+      const btnQuiz = document.getElementById('btn-quiz');
+
+      btnExplore.addEventListener('click', function () {
+        if (currentMode === 'explore') return;
+        currentMode = 'explore';
+        btnExplore.classList.add('active');
+        btnQuiz.classList.remove('active');
+        if (!selectedPartId) selectedPartId = UNITS[currentUnitId].parts[0].id;
+        renderSidePanel();
+      });
+
+      btnQuiz.addEventListener('click', function () {
+        if (currentMode === 'quiz') return;
+        closeWhiteboard();
+        currentMode = 'quiz';
+        btnQuiz.classList.add('active');
+        btnExplore.classList.remove('active');
+        startQuiz();
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', resetCamera);
+
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      const tooltip = document.getElementById('hover-tooltip');
+      const tooltipText = document.getElementById('tooltip-text');
+      const tooltipDot = document.getElementById('tooltip-dot');
+
+      let downPos = { x: 0, y: 0 };
+
+      function getHitPartId(clientX, clientY) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(interactiveMeshes, false);
+        return hits.length > 0 ? hits[0].object.userData.partId : null;
+      }
+
+      renderer.domElement.addEventListener('pointermove', function (e) {
+        if (wbOverlay.classList.contains('open')) {
+          tooltip.classList.remove('visible');
+          return;
+        }
+        const hitId = getHitPartId(e.clientX, e.clientY);
+        hoveredPartId = hitId;
+        if (hitId) {
+          const part = getPartById(hitId);
+          renderer.domElement.style.cursor = 'pointer';
+          tooltipText.textContent = currentMode === 'quiz' ? 'انقر للاختيار' : part.name;
+          tooltipDot.style.background = part.color;
+          tooltip.style.transform = 'translate(' + (e.clientX + 14) + 'px, ' + (e.clientY - 14) + 'px)';
+          tooltip.classList.add('visible');
+        } else {
+          renderer.domElement.style.cursor = 'grab';
+          tooltip.classList.remove('visible');
+        }
+      });
+
+      renderer.domElement.addEventListener('pointerleave', function () {
+        hoveredPartId = null;
+        tooltip.classList.remove('visible');
+      });
+
+      renderer.domElement.addEventListener('pointerdown', function (e) {
+        downPos = { x: e.clientX, y: e.clientY };
+      });
+
+      renderer.domElement.addEventListener('pointerup', function (e) {
+        if (wbOverlay.classList.contains('open')) return;
+        const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+        if (dist >= 6) return; // تجاهل السحب لتدوير الكاميرا
+
+        const hitId = getHitPartId(e.clientX, e.clientY);
+        if (!hitId) return;
+
+        if (currentMode === 'explore') {
+          selectPartInExplore(hitId, true);
+        } else {
+          handleQuizClick(hitId);
+        }
+      });
+
+      // =========================================================
+      // 7. حلقة التحريك وتغيير حجم النافذة
+      // =========================================================
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const t = clock.getElapsedTime();
+
+        if (isCamAnimating) {
+          camera.position.lerp(camGoalPos, 0.085);
+          controls.target.lerp(camGoalTarget, 0.085);
+          if (camera.position.distanceTo(camGoalPos) < 0.02 && controls.target.distanceTo(camGoalTarget) < 0.02) {
+            isCamAnimating = false;
+          }
+        }
+
+        // إبراز الجزء المحدد أو المُمرر عليه
+        Object.keys(partGroups).forEach(function (id) {
+          const group = partGroups[id];
+          const isSel = id === selectedPartId;
+          const isHov = id === hoveredPartId;
+          const targetGlow = isSel ? 0.56 + Math.sin(t * 4) * 0.14 : (isHov ? 0.48 : 0.24);
+
+          group.traverse(function (obj) {
+            if (obj.isMesh && obj.material && obj.material.emissiveIntensity !== undefined && !obj.material.transparent) {
+              obj.material.emissiveIntensity += (targetGlow - obj.material.emissiveIntensity) * 0.16;
+            }
+          });
+        });
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('resize', function () {
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        if (!w || !h) return;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+
+      // التشغيل الأولي بعد تحميل الصفحة
+      window.onload = function () {
+        loadUnit(1);
+        animate();
+      };
+    })();
+  </script>
+</body>
+</html>
